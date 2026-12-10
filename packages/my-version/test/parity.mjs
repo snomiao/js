@@ -20,6 +20,10 @@ const cases = [
   { title: "loose version", data: { name: "lib", version: "v2.3.4" }, fallback: true, want: "2.3.4" },
   { title: "build metadata uses npm normalization", data: { name: "lib", version: "3.14.15+build.22" }, fallback: true, want: "3.14.15" },
   { title: "scoped package and ordinary script fields", data: { name: "@scope/my-app", version: "1.2.3", scripts: { test: "node x" }, dependencies: { dep: "^2" } }, want: "1.2.3" },
+  { title: "valid homepage and bugs URLs", data: { name: "app", version: "2.0.1", homepage: "https://example.org/app#readme", bugs: { url: "https://example.org/issues" } }, want: "2.0.1" },
+  { title: "malformed homepage follows Node's URL validation", data: { name: "app", version: "1.0.0", homepage: "http://[::1/" }, fallback: true, error: true },
+  { title: "malformed bugs URL string", data: { name: "app", version: "1.0.0", bugs: "http://[::1/" }, fallback: true, error: true },
+  { title: "malformed bugs URL object", data: { name: "app", version: "1.0.0", bugs: { url: "http://[::1/" } }, fallback: true, error: true },
   { title: "invalid package name", data: { name: "bad name", version: "1.2.3" }, fallback: true, error: true },
   { title: "malformed nearest manifest", data: { version: "2.0.0" }, cwd: "a/b", rawInner: "{broken", fallback: true, error: true },
 ];
@@ -44,6 +48,7 @@ for (const fixture of cases) test(fixture.title, () => {
     assert.ifError(result.error);
     assert.equal(result.status, js.status);
     assert.equal(result.stdout, js.stdout);
-    assert.equal(result.stderr, (fixture.fallback ? "rustify: handed back to the JavaScript\n" : "") + js.stderr);
+    const normalizePid = text => text.replace(/\(node:\d+\) (?=\[DEP\d+\])/, "(node:<pid>) ");
+    assert.equal(normalizePid(result.stderr), (fixture.fallback ? "rustify: handed back to the JavaScript\n" : "") + normalizePid(js.stderr));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

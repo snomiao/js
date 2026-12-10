@@ -23,6 +23,23 @@ fn safe_name(name: &str) -> bool {
     }
 }
 
+// Limit native handling to simple web URLs. Node validates and normalizes other
+// forms (including IPv6 hosts and email addresses) in normalize-package-data.
+fn plain_web_url(value: &str) -> bool {
+    let Some(rest) = value
+        .strip_prefix("https://")
+        .or_else(|| value.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !host.is_empty()
+        && value.is_ascii()
+        && host
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-'))
+}
+
 // read-pkg normalizes much more than the version. Delegate nonstandard manifests
 // so its validation errors and loose-semver rules keep their original behavior.
 fn version_of(raw: &[u8]) -> Result<String, HandBack> {
@@ -31,8 +48,8 @@ fn version_of(raw: &[u8]) -> Result<String, HandBack> {
     for (key, value) in fields {
         let supported = match key.as_str() {
             "name" => value.as_str().is_some_and(safe_name),
-            "version" | "description" | "license" | "author" | "type" | "homepage" | "main"
-            | "module" | "types" | "packageManager" => value.is_string(),
+            "version" | "description" | "license" | "author" | "type" | "main" | "module"
+            | "types" | "packageManager" => value.is_string(),
             "private" => value.is_boolean(),
             "scripts"
             | "dependencies"
@@ -46,7 +63,17 @@ fn version_of(raw: &[u8]) -> Result<String, HandBack> {
                 .as_array()
                 .is_some_and(|a| a.iter().all(Value::is_string)),
             "release" | "exports" | "rustify" | "lint-staged" => true,
-            "repository" | "bugs" => {
+            "homepage" => value.as_str().is_some_and(plain_web_url),
+            "bugs" => {
+                value.as_str().is_some_and(plain_web_url)
+                    || value.as_object().is_some_and(|o| {
+                        o.len() == 1
+                            && o.get("url")
+                                .and_then(Value::as_str)
+                                .is_some_and(plain_web_url)
+                    })
+            }
+            "repository" => {
                 value.is_string()
                     || value
                         .as_object()
