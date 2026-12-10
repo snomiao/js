@@ -25,6 +25,14 @@ import { myVersion } from "my-version";
 if (args["--version"]) console.log(`v${await myVersion()}`)
 ```
 
+## Native npm release
+
+`my-version --cli-version` prints the version of the installed tool. The native CLI looks in the current directory and its ancestors for the nearest package manifest. It handles ordinary version strings in supported manifests. The packaged JavaScript preserves npm normalization and diagnostics for other manifests. Set `MY_VERSION_NO_NATIVE=1` to use that implementation explicitly. The existing library entry points continue to use JavaScript.
+
+The npm launcher prefers Bun and selects Node at install time where Bun is absent. On Node-only pnpm installations that restrict install scripts, approve the package's postinstall.
+
+The `my-version native npm packages` workflow builds six platforms and rehearses installs on pull requests and manual runs. To publish, configure the npm trusted publisher for this repository and `my-version-rust.yml`, set the package version, and push the matching `my-version-v<version>` tag. The workflow publishes and verifies only this package. The shared main-branch release script skips it.
+
 ## Reference
 
 - [pkg-dir - npm](https://www.npmjs.com/package/pkg-dir)

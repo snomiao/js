@@ -1,0 +1,57 @@
+name: my-version native npm packages
+on:
+  pull_request:
+    paths:
+      - packages/my-version/**
+      - .github/workflows/my-version-rust.yml
+      - package.json
+      - bun.lock
+  workflow_dispatch:
+  push:
+    tags: ['my-version-v*']
+permissions:
+  contents: read
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.versions.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: versions
+        run: |
+          package=$(node -p 'require("./packages/my-version/package.json").version')
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "my-version-v$package" ]]; then
+            echo 'The package version must match its release tag.' >&2
+            exit 1
+          fi
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+  build:
+    needs: versions
+    uses: snomiao/rustify/.github/workflows/rust-npm-build.yml@releases/v1
+    with:
+      manifest: packages/my-version/rs/Cargo.toml
+      package: packages/my-version/package.json
+      bins: my-version
+      version: ${{ needs.versions.outputs.package }}
+      js-build: bun install --frozen-lockfile --ignore-scripts && cd packages/my-version && bun run build
+      smoke: my-version --cli-version
+      smoke-extra: '[native] my-version --cli-version'
+      smoke-no-binary: my-version --cli-version
+      parity-platforms: '["linux-x64","darwin-arm64","win32-x64"]'
+      parity: bun install --frozen-lockfile --ignore-scripts && cd packages/my-version && bun run build && node --test test/parity.mjs
+  publish:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: snomiao/rustify/actions/publish@releases/v1
+  verify:
+    needs: [versions, publish]
+    uses: snomiao/rustify/.github/workflows/rust-npm-verify.yml@releases/v1
+    with:
+      smoke: my-version --cli-version

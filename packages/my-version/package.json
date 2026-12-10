@@ -33,5 +33,16 @@
   },
   "devDependencies": {
     "snobuild": "^3.0.0"
+  },
+  "engines": {
+    "node": "^12.20.0 || ^14.13.1 || >=16.0.0"
+  },
+  "rustify": {
+    "mode": "hybrid",
+    "runtime": "bun",
+    "bins": {
+      "my-version": "my-version"
+    },
+    "rootEnv": "MY_VERSION_PACKAGE_ROOT"
   }
 }
