@@ -1,0 +1,96 @@
+name: my-version native npm packages
+on:
+  pull_request:
+    paths:
+      - packages/my-version/**
+      - .github/workflows/my-version-rust.yml
+      - package.json
+      - bun.lock
+  workflow_dispatch:
+  push:
+    tags: ['my-version-v*']
+permissions:
+  contents: read
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      package: ${{ steps.versions.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: versions
+        run: |
+          package=$(node -p 'require("./packages/my-version/package.json").version')
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "my-version-v$package" ]]; then
+            echo 'The package version must match its release tag.' >&2
+            exit 1
+          fi
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+  build:
+    needs: versions
+    uses: snomiao/rustify/.github/workflows/rust-npm-build.yml@releases/v1
+    with:
+      manifest: packages/my-version/rs/Cargo.toml
+      package: packages/my-version/package.json
+      bins: my-version
+      version: ${{ needs.versions.outputs.package }}
+      js-build: bun install --frozen-lockfile --ignore-scripts && cd packages/my-version && bun run build
+      smoke: my-version --cli-version
+      smoke-extra: '[native] my-version --cli-version'
+      smoke-no-binary: my-version --cli-version
+      parity-platforms: '["linux-x64","darwin-arm64","win32-x64"]'
+      parity: bun install --frozen-lockfile --ignore-scripts && cd packages/my-version && bun run build && node --test test/parity.mjs
+  library:
+    needs: [build, versions]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-dist
+          path: npm-dist
+      - name: Test the installed library as a consumer
+        run: |
+          mkdir -p "$RUNNER_TEMP/my-version-consumer"
+          cd "$RUNNER_TEMP/my-version-consumer"
+          node -e 'require("node:fs").writeFileSync("package.json", JSON.stringify({name:"consumer",version:"7.8.9",private:true}))'
+          tarball=$(npm pack "$GITHUB_WORKSPACE/npm-dist/main" --ignore-scripts --silent)
+          npm install --ignore-scripts --omit=optional --no-audit --no-fund "./$tarball"
+          node - <<'NODE'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const root = path.resolve('node_modules/my-version');
+          const pkg = require(path.join(root, 'package.json'));
+          function exists(target) {
+            if (typeof target === 'string') assert.ok(fs.statSync(path.join(root, target)).isFile(), target);
+            else Object.values(target).forEach(exists);
+          }
+          [pkg.main, pkg.module, pkg.types, pkg.bin, pkg.exports].forEach(exists);
+          (async () => {
+            assert.equal(await require('my-version').default(), '7.8.9');
+            assert.equal(await require(path.join(root, pkg.main)).default(), '7.8.9');
+            assert.equal(await (await import('my-version')).default(), '7.8.9');
+            for (const file of ['cli.cjs','cli.min.cjs'])
+              assert.equal(require('node:child_process').execFileSync(process.execPath,[path.join(root,'dist',file)],{encoding:'utf8'}), '7.8.9\n');
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          NODE
+  publish:
+    needs: [build, library]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: snomiao/rustify/actions/publish@releases/v1
+  verify:
+    needs: [versions, publish]
+    uses: snomiao/rustify/.github/workflows/rust-npm-verify.yml@releases/v1
+    with:
+      smoke: my-version --cli-version
+      smoke-extra: '[native] my-version --cli-version'
+      smoke-no-binary: my-version --cli-version

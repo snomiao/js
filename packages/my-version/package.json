@@ -25,7 +25,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "npx snobuild",
+    "build": "npx snobuild && node scripts/build-commonjs.mjs",
     "prepack": "npm run build"
   },
   "dependencies": {
@@ -33,5 +33,16 @@
   },
   "devDependencies": {
     "snobuild": "^3.0.0"
+  },
+  "engines": {
+    "node": "^14.14.0 || >=16.0.0"
+  },
+  "rustify": {
+    "mode": "hybrid",
+    "runtime": "bun",
+    "bins": {
+      "my-version": "my-version"
+    },
+    "rootEnv": "MY_VERSION_PACKAGE_ROOT"
   }
 }

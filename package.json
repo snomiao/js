@@ -26,7 +26,7 @@
     "lint": "eslint --fix ./**/*.ts",
     "monopkgs": "monopkgs",
     "publish": "lerna publish",
-    "release": "lerna exec --concurrency 1 -- npx --no-install semantic-release -e semantic-release-monorepo",
+    "release": "lerna exec --ignore my-version --concurrency 1 -- npx --no-install semantic-release -e semantic-release-monorepo",
     "repo-maintaince": "bun docsgen && bun monopkgs",
     "test": "vitest",
     "update": "bunx npm-check -u"
